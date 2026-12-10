@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>تشخیص احساس در متن فارسی | Emotion classification in Persian text</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main>
+    <h1>تشخیص احساس در متن فارسی</h1>
+    <p class="subtitle">Emotion classification in Persian text</p>
+
+    <p id="notice" class="status error" role="alert"></p>
+
+    <label for="text" class="sr-only">متن / Text</label>
+    <textarea id="text" rows="5" maxlength="2000" placeholder="متن فارسی خود را اینجا بنویسید… / Type your Persian text here…" autofocus></textarea>
+    <p id="translation" class="translation" dir="ltr"></p>
+
+    <div class="controls">
+      <fieldset class="modes">
+        <legend class="sr-only">حالت / Mode</legend>
+        <label><input type="radio" name="mode" value="fast" checked> سریع <small>(fast)</small></label>
+        <label><input type="radio" name="mode" value="accurate" id="mode-accurate"> دقیق <small>(accurate)</small></label>
+      </fieldset>
+      <button type="button" id="clear">پاک کردن <small>(Clear)</small></button>
+    </div>
+
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+    <section id="result" aria-live="polite"></section>
+
+    <section class="examples">
+      <h2>نمونه‌ها <small>(Examples: click one, the English translation appears under the text box)</small></h2>
+      <div id="examples"></div>
+    </section>
+
+    <footer>
+      <p id="metrics" dir="ltr"></p>
+      <p class="disclaimer">نتیجه فقط یک تخمین آماری است و ممکن است اشتباه باشد. این ابزار نباید برای تصمیم‌گیری درباره افراد استفاده شود.</p>
+      <p class="disclaimer" dir="ltr">The output is a statistical estimate and can be wrong; do not use it to make decisions about people.</p>
+    </footer>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>

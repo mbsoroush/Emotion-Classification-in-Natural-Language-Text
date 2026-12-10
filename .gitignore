@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+.ipynb_checkpoints/
+.DS_Store
+# fine-tuned weights are large and have their own licenses: keep them out of git
+models/*
+!models/README.md
+# the dataset is not part of this repository
+*.csv

@@ -1,0 +1,5 @@
+# for the tests: no torch and no model weights are needed (the tests use fake models)
+fastapi>=0.110
+httpx>=0.27
+numpy>=1.26
+pytest>=8

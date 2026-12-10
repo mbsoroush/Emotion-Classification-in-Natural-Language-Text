@@ -1,249 +1,141 @@
-# 📘 Emotion Classification in Natural Language Text
+# Emotion Classification in Persian Text
 
-![Python](https://img.shields.io/badge/Python-3.10-blue)
-![Transformers](https://img.shields.io/badge/Transformers-4.40+-green)
-![Streamlit](https://img.shields.io/badge/Streamlit-App-red)
+Fine-tuned transformer models that assign one of seven emotion labels (`ANGRY, FEAR, HAPPY, HATE, OTHER, SAD, SURPRISE`)
+to a short, mostly informal Persian text, served as a **real-time API with a small web page**.
 
----
+The repository holds the serving code. The training, evaluation and the study behind every design decision are in the
+notebook `notebooks/emotion-classification-in-persian-text.ipynb` (copy it into the `notebooks/` folder).
 
-## 🔰 Overview
-This project is an **NLP-based Persian Emotion Classifier** built with [ParsBERT](https://huggingface.co/HooshvareLab/bert-base-parsbert-uncased).  
-It predicts emotions from Persian text across **7 categories**:
+## Results
 
-- 😃 HAPPY  
-- 😨 FEAR  
-- 😢 SAD  
-- 😡 HATE  
-- 😠 ANGRY  
-- 😲 SURPRISED
-- ❓  OTHER
+All numbers come from **one evaluation on a held-out test file** (1,151 texts) that was not used for any decision; the
+systems below were fixed before the test labels were looked at. Macro-averaged F1, 95% bootstrap intervals over the test texts.
+Source: section 7 of the notebook (`test_metrics.json`).
+<!-- Regenerate the numbers with `python scripts/results_table.py models/test_metrics.json` after every run of the notebook. -->
 
-The project has two main parts:
-1. **Model Training** → Fine-tuning ParsBERT on a Persian emotion dataset using Kaggle GPU.  
-2. **Streamlit App** → An interactive interface where users enter text and get predictions in real-time.
+| System | Test macro-F1 | 95% interval | Accuracy |
+|---|---|---|---|
+| TF-IDF + logistic regression | 0.485 | 0.449 – 0.516 | 0.506 |
+| ParsBERT v1 + original cleaning (the starting point of this project, retrained under the same protocol) | 0.612 | 0.580 – 0.643 | 0.632 |
+| **Fast mode**: FaBERT + character normalisation | 0.733 | 0.700 – 0.761 | 0.742 |
+| **Accurate mode**: FaBERT + TookaBERT-Large, probabilities averaged | 0.760 | 0.728 – 0.789 | 0.772 |
 
----
+Paired bootstrap on the same test texts: fast mode vs the starting point +0.120 (0.093 to 0.150); accurate mode vs fast mode
++0.027 (0.013 to 0.042).
 
-## 📦 Dataset
-We used the dataset hosted on Kaggle:  
-👉 [Emotions in Persian Texts](https://www.kaggle.com/datasets/mbsoroush/emotions-in-persian-texts)
+Things worth knowing when reading these numbers:
 
-- **6,000** training samples  
-- **1,000** test samples  
-- Each record contains:
-  - A Persian text  
-  - An emotion label (one of 7 categories)  
+* **The earlier numbers of this project were optimistic.** The first version reported a score selected on the test file
+  (the epoch with the best test score) and a README figure that could not be reproduced. Retrained with fixed epochs and no
+  selection on test data, the same approach scores 0.612.
+* **Cross-validation on the training file does not predict the test score exactly**: the class mix and the texts differ
+  (the test file has more hashtags, Latin letters and digits, and longer texts). The classical baseline and the old pipeline lose
+  the most on the test file; the new models lose much less.
+* **TookaBERT-Large alone scored about as high as the accurate mode on the test file** (0.761 on average over three seeds,
+  against 0.764 for the three-seed ensemble). The two modes were defined before the test file was scored and are reported
+  as defined; the single large model is not offered as a mode because choosing it after seeing the test results would use
+  test information.
+* The seed matters: the standard deviation of the test macro-F1 across three seeds is about 0.01 for each model.
+* **Where the errors are**: 22.8% of the test texts are misclassified by the accurate mode, mostly confusions with the catch-all class
+  OTHER (HAPPY to OTHER is the most frequent). Texts with hashtags are harder (macro-F1 0.692 against 0.776 without hashtags), and the
+  test file contains more of them than the training file.
+* **Reproducibility**: running the notebook again with the same seeds on Kaggle reproduced every test number above to four decimals.
+  Training takes about 3 minutes per base-size model and 8 minutes for TookaBERT-Large on a Kaggle T4 (three seeds each: about 45 minutes).
 
----
+## How it works
 
-## ⚙️ Installation
-Clone the repository and install dependencies:
+1. **Preprocessing** (`app/preprocess.py`, the same file the training notebook writes; the server compares its fingerprint with the one stored in `test_metrics.json` and reports a mismatch in `/model-info`, in the log and on the web page): character normalisation only. Arabic
+   kaf and yeh become the Persian letters, digits become Persian digits, tatweel and diacritics are removed, `#word_word`
+   becomes `word word`, URLs and @mentions are removed. The colloquial wording, punctuation, elongated letters, Latin letters and
+   profanity are kept, because they carry emotion. The notebook shows that this step clearly improves the models.
+2. **Models** (folder `models/`): `fabert` (fast mode) and `tooka_large` (accurate mode = average of the two models'
+   probabilities), each the seed-42 model of the notebook, fine-tuned for 4 epochs on all training texts.
+3. **API**: FastAPI. The label names come from the model's own configuration, not from a hard-coded list.
+
+## Quick start
+
+You need the fine-tuned models in `models/` (see [`models/README.md`](models/README.md)). Then, with Docker:
 
 ```bash
-
-git clone https://github.com/your-username/persian-emotion-classifier.git
-cd persian-emotion-classifier
-pip install -r requirements.txt
-
+docker compose up --build
+# web page:   http://localhost:8000/
+# API docs:   http://localhost:8000/docs
 ```
 
-## 🚀 Usage
-
-To run the application locally:
-
-1. ✅ Open a terminal in the project folder  
-2. ✅ Run the following command:  
-
-   ```bash
-   streamlit run app.py
-   ```
-
-## 🧹 Preprocessing Steps
-
-Before training, the Persian text data went through several preprocessing steps:
-
-1. ✅ **Text Normalization**  
-   - Remove elongated letters (e.g., `خیییییییلی` → `خیلی`)  
-   - Unify punctuation (convert Arabic to Persian variants, normalize question marks, etc.)  
-   - Remove extra spaces and unwanted characters (like emojis or Latin words if present)  
-
-2. ✅ **Tokenization**  
-   - Use the ParsBERT tokenizer (`HooshvareLab/bert-base-parsbert-uncased`)  
-   - Truncate or pad sequences to a maximum of **128 tokens**  
-
-3. ✅ **Label Encoding**  
-   - Convert categorical labels (HAPPY, SAD, etc.) into integer IDs  
-   - Example: `{"HAPPY": 0, "FEAR": 1, "SAD": 2, ...}`  
-
-4. ✅ **Dataset Splitting**  
-   - Training set → **6,000 samples**  
-   - Test set → **1,000 samples**  
-
----
-
-📌 After preprocessing, the dataset was ready for input into the ParsBERT model.
-
-
-## 🧠 Model Training Steps
-
-The fine-tuning of ParsBERT was done on Kaggle with GPU acceleration.  
-Below are the main steps:
-
-1. ✅ **Model Selection**  
-   - Base model: `HooshvareLab/bert-base-parsbert-uncased`  
-   - Suitable for Persian NLP tasks  
-
-2. ✅ **Training Environment**  
-   - Kaggle GPU 
-   - Python 3.10, Transformers 4.40+  
-
-3. ✅ **Hyperparameters**  
-   - Epochs: **4**  
-   - Batch size: **16**  
-   - Learning rate: **2e-5**  
-   - Max sequence length: **128**  
-
-4. ✅ **Evaluation Metric**  
-   - **Macro F1-score** (handles class imbalance better than accuracy)  
-
-5. ✅ **Training Process**  
-   - Train dataset: 6,000 samples  
-   - Test dataset: 1,000 samples  
-   - Saved the **best model checkpoint** at the end of training  
-
-6. ✅ **Results**  
-   - Final Macro F1-score: **~0.72**  
-   - Good overall performance  
-   - Some overlap between *ANGRY*, *HATE*, and *SAD* classes (expected due to semantic similarity)  
-
----
-
-📌 After training, the best-performing model was exported to the folder `parsbert-emotion/` for use in the Streamlit app.
-
-
-## 📊 Example Prediction Steps
-
-Here’s how the model performs on a sample Persian input:
-
-1. ✅ **User Input**  
-من خیلی ناراحت هستم
-
-
-2. ✅ **Model Processing**  
-- Text is tokenized with ParsBERT tokenizer  
-- Input is passed through the fine-tuned `parsbert-emotion` model  
-
-3. ✅ **Prediction Output**  
-Example probabilities:  
-- 😢 **SAD** → `0.82`  
-- 😠 **ANGRY** → `0.10`  
-- ❓ **OTHER** → `0.05`  
-
-4. ✅ **Visualization**  
-- Streamlit displays a **bar chart** of all 7 emotion probabilities  
-- The highest probability is shown as the predicted emotion  
-
----
-
-📌 In this case, the model correctly classifies the sentence as expressing **Sadness**.
-
-
-## 🧪 Troubleshooting
-
-Common issues and their solutions when running the project:
-
-1. ❌ **Error: `meta tensor` or corrupted model**  
-   - Cause: Model files were incomplete or corrupted  
-   - ✅ Solution:  
-     - Re-extract the `parsbert-emotion/` folder  
-     - Ensure it contains all required files:  
-       (`pytorch_model.bin`, `config.json`, `tokenizer.json`, `vocab.txt`, etc.)  
-
-2. ❌ **Blank Streamlit Page**  
-   - Cause: Running with `python app.py` instead of Streamlit  
-   - ✅ Solution:  
-     - Always run with:  
-       ```bash
-       streamlit run app.py
-       ```  
-
-3. ❌ **NumPy Conversion Error**  
-   - Cause: Attempting `.numpy()` directly on a GPU tensor  
-   - ✅ Solution:  
-     - Use `.cpu().numpy()` instead to safely move tensors to CPU  
-
-4. ❌ **Model ID Not Found**  
-   - Cause: `parsbert-emotion` is not available on Hugging Face Hub  
-   - ✅ Solution:  
-     - Use the **local folder name** when loading:  
-       ```python
-       AutoModelForSequenceClassification.from_pretrained("parsbert-emotion")
-       ```  
-
----
-
-📌 Following these steps should resolve most issues encountered when running the model or app.
-
-
-## 🚀 Deployment Options
-
-You can run the Persian Emotion Classifier both locally and online:
-
-1. ✅ **Local Deployment**  
-   - Run the app with:  
-     ```bash
-     streamlit run app.py
-     ```  
-   - Opens on `http://localhost:8501`  
-
-2. ✅ **Online Deployment Options**  
-   - **Streamlit Cloud** → Quick, free deployment for sharing apps  
-   - **Hugging Face Spaces** → Free hosting with Streamlit or Gradio  
-
----
-
-## 📦 Deliverables
-
-The project includes the following components:
-
-1. ✅ Fine-tuned model → `parsbert-emotion/`  
-2. ✅ Training notebook → `emotions-classification-nlp.ipynb`  
-3. ✅ Streamlit app → `app.py`  
-4. ✅ Project report → `report.pdf`  
-5. ✅ Dataset → [Emotions in Persian Texts](https://www.kaggle.com/datasets/mbsoroush/emotions-in-persian-texts)  
-
----
-
-## 🏁 Conclusion
-
-1. ✅ **Objective Achieved**  
-   - Fine-tuned **ParsBERT** for Persian emotion classification  
-
-2. ✅ **Key Features**  
-   - Supports **7 emotion classes**  
-   - Achieved **Macro F1 ~0.72**  
-   - Integrated with an interactive **Streamlit app**  
-
-3. ✅ **Impact**  
-   - Demonstrates the power of transformer models in **low-resource languages** like Persian  
-   - Provides a practical tool for text emotion analysis  
-
-4. ✅ **Future Improvements**  
-   - Expand dataset with more labeled examples  
-   - Explore advanced transformer models (e.g., RoBERTa, mBERT)  
-   - Deploy on cloud for public access  
-
----
-
-📌 With this project, we showed that **transformer-based NLP models** can effectively handle **Persian emotion classification**, bridging the gap for practical AI applications in Persian language processing.
-
-
-## ⚖️ License
-
-This work is licensed under a [Creative Commons Attribution–NonCommercial–NoDerivatives 4.0 International License](https://creativecommons.org/licenses/by-nc-nd/4.0/).  
-Use in CVs, portfolios, or derivative works is **not permitted without explicit permission** from the author.
-
-
-
-
-
+Without Docker (Python 3.9 or newer; 3.11 is what the Docker image uses):
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install torch==2.6.0        # on Linux without a GPU add: --index-url https://download.pytorch.org/whl/cpu
+pip install -r requirements.txt
+uvicorn app.main:app --port 8000
+```
+
+Example request:
+
+```bash
+curl -X POST http://localhost:8000/predict \
+  -H "Content-Type: application/json" \
+  -d '{"text": "امروز قبول شدم، خیلی خوشحالم!", "mode": "fast"}'
+```
+
+## API
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /` | the web page (right-to-left, results update while you type) |
+| `POST /predict` | `{"text": str, "mode": "fast" or "accurate"}` returns the label, the confidence, all seven probabilities, the preprocessed text and the latency |
+| `POST /predict/batch` | the same for up to 32 texts |
+| `GET /health` | 200 when at least the fast mode is available, 503 otherwise (used by the Docker health check) |
+| `GET /model-info` | modes, labels, maximum length and, if `models/test_metrics.json` exists, the measured test results |
+
+Texts are limited to 2,000 characters (the models read at most 128 tokens). A text that has no content left after
+preprocessing (for example only a URL) is rejected with 422. A mode whose model is not loaded answers 503.
+
+## Design decisions
+
+* **FastAPI instead of Django.** The service has no database, no users and no templates beyond one static page; it is a model behind
+  an HTTP interface, so a small framework with request validation and generated API documentation is enough.
+* **One preprocessing file for training and serving**, to avoid training/serving mismatch (the first version of this
+  project fed raw text to the app although the model had been trained on cleaned text).
+* **The two modes were fixed in advance** (see Results), and the server offers exactly those.
+* **Weights are not in git**: they are large and have their own licenses. They are mounted into the container.
+* **Request texts are not logged.** One forward pass runs at a time, so latency stays predictable on a small CPU.
+* **The core logic (`app/core.py`) does not depend on torch or on the web framework**, so it is tested with fake models.
+
+## Limitations and responsible use
+
+* Emotion labels of short texts are noisy: the catch-all class OTHER is confused with every other class, and a part of the
+  errors is probably label noise.
+* The models were trained on one collection of short Persian texts of mixed origin (for example tweets and product reviews).
+  Other registers, dialects and platforms were not evaluated. Emojis are almost absent from the training data; their effect is unknown.
+* The output is a statistical estimate. **Do not use it to make decisions about people.**
+* Latency was not benchmarked in the notebook. Measure it on your hardware with `python scripts/benchmark.py`; plan for a few GB of RAM
+  for the accurate mode, which loads a model of about 350 million parameters next to the base model.
+* The server has no authentication and no rate limiting; add them before exposing it publicly.
+
+## Development
+
+```bash
+pip install -r requirements-dev.txt
+pytest -q          # fake models: no torch, no weights needed
+```
+
+`.github/workflows/ci.yml` runs the tests and builds the Docker image on every push.
+
+```
+app/            FastAPI application (main.py), prediction logic (core.py), model loading (loader.py, backends.py),
+                preprocessing (preprocess.py), request/response models (schemas.py), web page (static/)
+tests/          unit and API tests with fake models
+scripts/        benchmark.py (latency of a running server), download_models.py (models from the Hugging Face Hub)
+models/         put the fine-tuned models here (not in git)
+notebooks/      the training and evaluation notebook
+```
+
+## Data and licenses
+
+* **Code**: GNU General Public License v3.0 (see `LICENSE`).
+* **Data**: not included. The dataset was provided to the author by a third party; its original source and license are not
+  documented here. Do not redistribute it without checking them.
+* **Pre-trained base models**: FaBERT (`sbunlp/fabert`), TookaBERT-Large (`PartAI/TookaBERT-Large`) and ParsBERT
+  (`HooshvareLab/bert-base-parsbert-uncased`) have their own licenses. Check them before redistributing fine-tuned weights.

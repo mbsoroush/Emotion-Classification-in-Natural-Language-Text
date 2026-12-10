@@ -1,0 +1,5 @@
+# runtime dependencies (torch is installed separately, see the Dockerfile and the README)
+fastapi>=0.110
+uvicorn[standard]>=0.29
+numpy>=1.26
+transformers==4.52.4
