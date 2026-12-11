@@ -62,6 +62,8 @@ docker compose up --build
 # API docs:   http://localhost:8000/docs
 ```
 
+If port 8000 is already used on your machine, choose another one: `PORT=8010 docker compose up --build` (Docker) or `uvicorn app.main:app --port 8010` (without Docker); then open that port instead.
+
 Without Docker (Python 3.9 or newer; 3.11 is what the Docker image uses):
 
 ```bash
