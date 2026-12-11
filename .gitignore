@@ -9,3 +9,5 @@ models/*
 !models/README.md
 # the dataset is not part of this repository
 *.csv
+
+.vscode/
